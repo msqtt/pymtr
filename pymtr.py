@@ -233,6 +233,8 @@ class Resolver(threading.Thread):
         return self.names.get(ip, ip)
 
     def flush(self, timeout):
+        if self.ident is None:
+            return
         self.queue.put(None)
         self.join(timeout)
 
