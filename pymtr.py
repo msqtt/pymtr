@@ -9,11 +9,16 @@ learns which router answered for each hop and keeps ping statistics (loss,
 last/avg/best/worst RTT and standard deviation) for every hop.
 
 Raw sockets are required to craft ICMP probes and to receive the ICMP
-"time exceeded" replies, so pymtr must run with elevated privileges:
+"time exceeded" replies, so the most reliable way to run pymtr is with
+elevated privileges:
 
     sudo python3 pymtr.py example.com
     # Linux, without full root:
     sudo setcap cap_net_raw+ep "$(readlink -f "$(command -v python3)")"
+
+Without those privileges pymtr falls back to an unprivileged ICMP socket,
+which macOS provides and Linux provides when net.ipv4.ping_group_range
+covers the user. The trace still works there, without root.
 """
 
 from __future__ import print_function
@@ -66,6 +71,13 @@ UDP_SEQ_LIMIT = 32000
 IP_HEADER_LEN = 20
 ICMP_HEADER_LEN = 8
 MIN_PSIZE = IP_HEADER_LEN + ICMP_HEADER_LEN
+
+# macOS queues ICMP sends and builds the IP header when the packet leaves the
+# queue, so a TTL set right after the previous sendto() can end up on the
+# wrong probe: measured on an unprivileged ICMP socket, a tight loop of ten
+# probes all went out with the last TTL set. Spacing the probes of one cycle
+# keeps every probe on its own TTL.
+PROBE_GAP = 0.002
 
 
 class FatalError(Exception):
@@ -294,6 +306,7 @@ class Mtr(object):
         self.recv_sock = None
         self.send_sock = None
         self.udp_port = 0
+        self.unprivileged = False
 
     @staticmethod
     def resolve(host):
@@ -310,12 +323,9 @@ class Mtr(object):
             self.recv_sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, IPPROTO_ICMP)
         except socket.error as exc:
             if exc.errno in (errno.EPERM, errno.EACCES):
-                raise FatalError(
-                    'cannot create a raw ICMP socket (permission denied).\n'
-                    'pymtr needs root/administrator privileges to send ICMP probes and\n'
-                    'to receive ICMP "time exceeded" replies, for example:\n'
-                    '    sudo %s %s' % (sys.executable, ' '.join(sys.argv)))
-            raise FatalError('cannot create a raw ICMP socket: %s' % exc)
+                self.recv_sock = self.open_unprivileged()
+            else:
+                raise FatalError('cannot create a raw ICMP socket: %s' % exc)
         try:
             self.recv_sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
         except socket.error:
@@ -326,6 +336,39 @@ class Mtr(object):
             self.udp_port = self.send_sock.getsockname()[1]
         else:
             self.send_sock = self.recv_sock
+
+    def open_unprivileged(self):
+        """Fall back to an ICMP socket that needs no privileges.
+
+        macOS, and Linux with net.ipv4.ping_group_range covering the user,
+        let ordinary processes open SOCK_DGRAM/IPPROTO_ICMP sockets. The
+        kernel builds the IP header and still hands us the "time exceeded"
+        and "unreachable" errors that quote our probes, so probing works
+        without root. Linux rewrites the ICMP id to the socket's local port,
+        so the id is read back from the socket instead of being guessed.
+        """
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, IPPROTO_ICMP)
+        except socket.error:
+            raise FatalError(
+                'cannot create an ICMP socket (permission denied).\n'
+                'pymtr needs root/administrator privileges to send ICMP probes and\n'
+                'to receive ICMP "time exceeded" replies, for example:\n'
+                '    sudo %s %s' % (sys.executable, ' '.join(sys.argv)))
+        try:
+            sock.bind(('', 0))
+        except socket.error:
+            pass
+        try:
+            port = sock.getsockname()[1]
+        except socket.error:
+            port = 0
+        if port:
+            self.ident = port & 0xffff
+        self.unprivileged = True
+        sys.stderr.write('pymtr: raw ICMP socket denied, using an unprivileged '
+                         'ICMP socket; hops that never answer show ???\n')
+        return sock
 
     def close_sockets(self):
         for sock in (self.recv_sock, self.send_sock):
@@ -365,6 +408,8 @@ class Mtr(object):
         last_ttl = self.path_end or self.max_ttl
         for ttl in range(self.first_ttl, last_ttl + 1):
             self.send_probe(ttl)
+            if ttl != last_ttl:
+                time.sleep(PROBE_GAP)
 
     def handle_packet(self, data, recv_time):
         parsed = parse_packet(data)
@@ -495,7 +540,7 @@ class Mtr(object):
                 self.prune()
                 cycle_start = time.time()
                 self.send_cycle()
-                self.collect(cycle_start + self.timeout)
+                self.collect(time.time() + self.timeout)
                 self.cycles_done += 1
                 if self.live:
                     self.draw()
@@ -627,6 +672,7 @@ def build_parser():
                '  sudo python3 pymtr.py -r -c 20 -n 8.8.8.8\n'
                '  sudo python3 pymtr.py -u -i 0.5 1.1.1.1\n'
                '  sudo python3 pymtr.py --json -c 5 example.com\n'
+               '  python3 pymtr.py -r -c 5 1.1.1.1   # no root: unprivileged ICMP socket\n'
                'python2 works too (2.7.5+); the shebang expects "python" on PATH.\n',
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('host', help='target host name or IPv4 address')
