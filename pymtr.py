@@ -11,7 +11,7 @@ last/avg/best/worst RTT and standard deviation) for every hop.
 Raw sockets are required to craft ICMP probes and to receive the ICMP
 "time exceeded" replies, so pymtr must run with elevated privileges:
 
-    sudo ./pymtr.py example.com
+    sudo python3 pymtr.py example.com
     # Linux, without full root:
     sudo setcap cap_net_raw+ep "$(readlink -f "$(command -v python3)")"
 """
@@ -621,10 +621,11 @@ def build_parser():
         description='My Traceroute: traceroute plus per-hop ping statistics '
                     '(standard library only).',
         epilog='examples:\n'
-               '  sudo ./pymtr.py example.com\n'
-               '  sudo ./pymtr.py -r -c 20 -n 8.8.8.8\n'
-               '  sudo ./pymtr.py -u -i 0.5 1.1.1.1\n'
-               '  sudo ./pymtr.py --json -c 5 example.com\n',
+               '  sudo python3 pymtr.py example.com\n'
+               '  sudo python3 pymtr.py -r -c 20 -n 8.8.8.8\n'
+               '  sudo python3 pymtr.py -u -i 0.5 1.1.1.1\n'
+               '  sudo python3 pymtr.py --json -c 5 example.com\n'
+               'python2 works too (2.7.5+); the shebang expects "python" on PATH.\n',
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('host', help='target host name or IPv4 address')
     parser.add_argument('-r', '--report', action='store_true',

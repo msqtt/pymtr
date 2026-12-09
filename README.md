@@ -13,8 +13,12 @@ mtr = traceroute + ping：每一轮对每个 TTL 发送探测包，记录每一�
 需要**原始套接字（raw socket）**权限，因为要自己构造 ICMP 报文并接收路由器返回的 `ICMP time exceeded`：
 
 ```bash
-sudo ./pymtr.py example.com
+sudo python3 pymtr.py example.com     # Python 3.x
+sudo python2 pymtr.py example.com     # Python 2.7.5+
 ```
+
+脚本的 shebang 是 `#!/usr/bin/env python`，只有当 `PATH` 里的 `python` 指向 2.7.5+ / 3.x 时才能直接 `./pymtr.py`；
+现代系统通常只有 `python3`，所以建议显式写解释器。
 
 Linux 上如果不想用完整 root，可以只给解释器授权：
 
@@ -28,19 +32,19 @@ macOS / BSD 请使用 `sudo`。没有权限时脚本会给出明确提示并以�
 
 ```bash
 # 交互式（实时刷新），按 q 退出
-sudo ./pymtr.py 8.8.8.8
+sudo python3 pymtr.py 8.8.8.8
 
 # 报告模式：跑 10 轮后输出一张表并退出
-sudo ./pymtr.py -r 8.8.8.8
+sudo python3 pymtr.py -r 8.8.8.8
 
 # 20 轮、不做反向 DNS
-sudo ./pymtr.py -r -c 20 -n 8.8.8.8
+sudo python3 pymtr.py -r -c 20 -n 8.8.8.8
 
 # UDP 探测（默认是 ICMP echo）
-sudo ./pymtr.py -u 1.1.1.1
+sudo python3 pymtr.py -u 1.1.1.1
 
 # JSON 输出，便于脚本处理
-sudo ./pymtr.py --json -c 5 example.com
+sudo python3 pymtr.py --json -c 5 example.com
 ```
 
 输出示例：
