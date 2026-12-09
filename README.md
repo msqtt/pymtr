@@ -28,6 +28,9 @@ sudo setcap cap_net_raw+ep "$(readlink -f "$(command -v python3)")"
 
 macOS / BSD 请使用 `sudo`。没有权限时脚本会给出明确提示并以退出码 1 结束。
 
+兼容性说明：脚本在 **Python 2.7.18** 与 **Python 3.15** 上实测通过；代码只使用 2.7.5 就已存在的语法和标准库接口
+（`shutil.get_terminal_size` 这类只有 3.x 才有的接口放在 `try/except ImportError` 里），因此 2.7.5 及以上版本均可运行。
+
 ## 快速开始
 
 ```bash
@@ -118,8 +121,8 @@ HOST: example.com (93.184.216.34)
 | 退出码 | 含义 |
 | --- | --- |
 | 0 | 正常结束 |
-| 1 | 参数错误、无法解析主机、无 raw socket 权限 |
-| 2 | 命令行参数解析失败 |
+| 1 | 无法解析主机、没有 raw socket 权限等运行时错误 |
+| 2 | 命令行参数非法（由 argparse 校验并打印用法） |
 | 130 | 被 `Ctrl-C` 中断 |
 
 ## License
